@@ -1,0 +1,117 @@
+// Prisma schema for the Quiz Application
+// Uses SQLite for simplicity — swap to PostgreSQL for production
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─── Users ───────────────────────────────────────────────────
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   // "ORGANIZER" | "PARTICIPANT"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  quizzes  Quiz[]
+  sessions SessionPlayer[]
+}
+
+// ─── Quizzes ─────────────────────────────────────────────────
+model Quiz {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  category    String   @default("")
+  timeLimit   Int      @default(30) // seconds per question
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  authorId String
+  author   User @relation(fields: [authorId], references: [id])
+
+  questions Question[]
+  sessions  Session[]
+}
+
+// ─── Questions ───────────────────────────────────────────────
+model Question {
+  id         String @id @default(cuid())
+  text       String
+  type       String @default("TEXT") // "TEXT" | "IMAGE"
+  imageUrl   String @default("")
+  answerType String @default("SINGLE") // "SINGLE" | "MULTIPLE"
+  order      Int
+  points     Int    @default(10)
+
+  quizId String
+  quiz   Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  options Option[]
+}
+
+// ─── Answer Options ──────────────────────────────────────────
+model Option {
+  id        String  @id @default(cuid())
+  text      String
+  isCorrect Boolean @default(false)
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+// ─── Live Sessions ───────────────────────────────────────────
+model Session {
+  id         String    @id @default(cuid())
+  roomCode   String    @unique
+  status     String    @default("LOBBY") // "LOBBY" | "ACTIVE" | "FINISHED"
+  currentQ   Int       @default(0)
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  quizId String
+  quiz   Quiz @relation(fields: [quizId], references: [id])
+
+  players SessionPlayer[]
+  answers PlayerAnswer[]
+}
+
+// ─── Session Players (join table) ────────────────────────────
+model SessionPlayer {
+  id       String   @id @default(cuid())
+  score    Int      @default(0)
+  joinedAt DateTime @default(now())
+
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+
+  @@unique([sessionId, userId])
+}
+
+// ─── Player Answers ──────────────────────────────────────────
+model PlayerAnswer {
+  id          String   @id @default(cuid())
+  selectedIds String   @default("[]") // JSON array of selected Option IDs
+  isCorrect   Boolean  @default(false)
+  score       Int      @default(0)
+  answeredAt  DateTime @default(now())
+  timeTaken   Float    @default(0) // seconds
+
+  sessionId  String
+  session    Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId     String
+  questionId String
+
+  @@unique([sessionId, userId, questionId])
+}
